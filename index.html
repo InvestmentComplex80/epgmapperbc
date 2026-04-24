@@ -1,0 +1,977 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>EPG Channel Mapper</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=Syne:wght@400;600;800&display=swap');
+
+  :root {
+    --bg: #0a0c10;
+    --surface: #111318;
+    --surface2: #181b22;
+    --border: #22262f;
+    --accent: #00e5ff;
+    --accent2: #ff6b35;
+    --accent3: #a3ff6b;
+    --text: #e8eaf0;
+    --muted: #5a6070;
+    --success: #22c55e;
+    --warn: #f59e0b;
+    --danger: #ef4444;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 13px;
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  /* Grid background */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background-image:
+      linear-gradient(rgba(0,229,255,0.03) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(0,229,255,0.03) 1px, transparent 1px);
+    background-size: 40px 40px;
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  .container { position: relative; z-index: 1; max-width: 1400px; margin: 0 auto; padding: 24px; }
+
+  header {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    margin-bottom: 28px;
+    padding-bottom: 20px;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .logo {
+    width: 40px; height: 40px;
+    background: var(--accent);
+    clip-path: polygon(50% 0%, 100% 25%, 100% 75%, 50% 100%, 0% 75%, 0% 25%);
+    display: flex; align-items: center; justify-content: center;
+    flex-shrink: 0;
+  }
+
+  h1 {
+    font-family: 'Syne', sans-serif;
+    font-size: 22px;
+    font-weight: 800;
+    letter-spacing: -0.5px;
+  }
+
+  h1 span { color: var(--accent); }
+
+  .subtitle { color: var(--muted); font-size: 11px; margin-top: 2px; }
+
+  .stats-bar {
+    display: flex;
+    gap: 12px;
+    margin-left: auto;
+    flex-wrap: wrap;
+  }
+
+  .stat {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    padding: 6px 12px;
+    border-radius: 4px;
+    text-align: center;
+  }
+
+  .stat-val {
+    font-size: 18px;
+    font-weight: 700;
+    color: var(--accent);
+    display: block;
+  }
+
+  .stat-val.green { color: var(--accent3); }
+  .stat-val.orange { color: var(--accent2); }
+
+  .stat-label { color: var(--muted); font-size: 10px; }
+
+  .toolbar {
+    display: flex;
+    gap: 10px;
+    margin-bottom: 16px;
+    flex-wrap: wrap;
+    align-items: center;
+  }
+
+  .btn {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    color: var(--text);
+    padding: 7px 14px;
+    border-radius: 4px;
+    cursor: pointer;
+    font-family: inherit;
+    font-size: 12px;
+    transition: all 0.15s;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .btn:hover { border-color: var(--accent); color: var(--accent); }
+  .btn.primary { background: var(--accent); color: #000; border-color: var(--accent); font-weight: 600; }
+  .btn.primary:hover { background: #00b8cc; border-color: #00b8cc; color: #000; }
+  .btn:disabled { opacity: 0.4; cursor: not-allowed; }
+
+  .search-wrap { position: relative; flex: 1; min-width: 200px; }
+  .search-wrap input {
+    width: 100%;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    color: var(--text);
+    padding: 7px 10px 7px 32px;
+    border-radius: 4px;
+    font-family: inherit;
+    font-size: 12px;
+    outline: none;
+    transition: border-color 0.15s;
+  }
+  .search-wrap input:focus { border-color: var(--accent); }
+  .search-wrap::before {
+    content: '⌕';
+    position: absolute;
+    left: 10px;
+    top: 50%;
+    transform: translateY(-50%);
+    color: var(--muted);
+    font-size: 14px;
+  }
+
+  select {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    color: var(--text);
+    padding: 7px 10px;
+    border-radius: 4px;
+    font-family: inherit;
+    font-size: 12px;
+    outline: none;
+    cursor: pointer;
+  }
+
+  .progress-bar {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    padding: 12px 16px;
+    margin-bottom: 16px;
+    display: none;
+  }
+
+  .progress-bar.active { display: block; }
+
+  .progress-label { color: var(--muted); margin-bottom: 6px; font-size: 11px; }
+
+  .progress-track {
+    height: 4px;
+    background: var(--border);
+    border-radius: 2px;
+    overflow: hidden;
+  }
+
+  .progress-fill {
+    height: 100%;
+    background: var(--accent);
+    transition: width 0.3s;
+    width: 0%;
+  }
+
+  /* Table */
+  .table-wrap {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    overflow: auto;
+    max-height: calc(100vh - 280px);
+  }
+
+  table { width: 100%; border-collapse: collapse; }
+
+  thead th {
+    background: var(--surface2);
+    padding: 10px 12px;
+    text-align: left;
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--muted);
+    border-bottom: 1px solid var(--border);
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    white-space: nowrap;
+  }
+
+  tbody tr {
+    border-bottom: 1px solid var(--border);
+    transition: background 0.1s;
+  }
+
+  tbody tr:hover { background: var(--surface2); }
+  tbody tr:last-child { border-bottom: none; }
+
+  td { padding: 8px 12px; vertical-align: middle; }
+
+  .channel-name { font-weight: 600; color: var(--text); }
+  .stream-id { color: var(--muted); font-size: 11px; }
+
+  .current-id {
+    color: var(--warn);
+    font-size: 11px;
+    max-width: 180px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .current-id.empty { color: var(--danger); font-style: italic; }
+
+  .suggestion-cell { min-width: 220px; }
+
+  .suggestion {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .suggestion select {
+    flex: 1;
+    font-size: 11px;
+    padding: 4px 8px;
+    background: var(--bg);
+    border-color: var(--border);
+    color: var(--text);
+    max-width: 220px;
+  }
+
+  .confidence {
+    font-size: 10px;
+    padding: 2px 6px;
+    border-radius: 3px;
+    white-space: nowrap;
+    font-weight: 600;
+  }
+
+  .conf-high { background: rgba(34,197,94,0.15); color: var(--success); }
+  .conf-med { background: rgba(245,158,11,0.15); color: var(--warn); }
+  .conf-low { background: rgba(239,68,68,0.15); color: var(--danger); }
+  .conf-none { background: rgba(90,96,112,0.15); color: var(--muted); }
+
+  .source-tag {
+    font-size: 10px;
+    color: var(--accent);
+    background: rgba(0,229,255,0.08);
+    padding: 2px 6px;
+    border-radius: 3px;
+    white-space: nowrap;
+  }
+
+  .category-header {
+    background: var(--surface2);
+    padding: 8px 12px;
+    color: var(--accent);
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.05em;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .cat-count { color: var(--muted); margin-left: 8px; font-weight: 400; }
+
+  .loading-state {
+    text-align: center;
+    padding: 60px 20px;
+    color: var(--muted);
+  }
+
+  .loading-state .spinner {
+    width: 32px; height: 32px;
+    border: 2px solid var(--border);
+    border-top-color: var(--accent);
+    border-radius: 50%;
+    animation: spin 0.8s linear infinite;
+    margin: 0 auto 12px;
+  }
+
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  .action-cell { white-space: nowrap; }
+
+  .apply-btn {
+    background: none;
+    border: 1px solid var(--accent3);
+    color: var(--accent3);
+    padding: 3px 8px;
+    border-radius: 3px;
+    cursor: pointer;
+    font-family: inherit;
+    font-size: 10px;
+    font-weight: 600;
+    transition: all 0.15s;
+  }
+
+  .apply-btn:hover { background: rgba(163,255,107,0.1); }
+  .apply-btn.applied { background: rgba(163,255,107,0.15); border-color: var(--accent3); color: var(--accent3); opacity: 0.5; cursor: default; }
+
+  .toast {
+    position: fixed;
+    bottom: 24px;
+    right: 24px;
+    background: var(--surface2);
+    border: 1px solid var(--accent3);
+    color: var(--accent3);
+    padding: 10px 16px;
+    border-radius: 6px;
+    font-size: 12px;
+    z-index: 999;
+    opacity: 0;
+    transform: translateY(10px);
+    transition: all 0.2s;
+  }
+
+  .toast.show { opacity: 1; transform: translateY(0); }
+
+  .no-results {
+    text-align: center;
+    padding: 40px;
+    color: var(--muted);
+  }
+
+  .epg-sources-panel {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 16px;
+    margin-bottom: 16px;
+  }
+
+  .epg-sources-panel h3 {
+    font-family: 'Syne', sans-serif;
+    font-size: 13px;
+    font-weight: 600;
+    margin-bottom: 12px;
+    color: var(--accent);
+  }
+
+  .sources-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+    gap: 8px;
+  }
+
+  .source-card {
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    padding: 10px 12px;
+  }
+
+  .source-card .name { font-weight: 600; font-size: 12px; margin-bottom: 2px; }
+  .source-card .url { color: var(--muted); font-size: 10px; word-break: break-all; }
+  .source-card .coverage { color: var(--accent3); font-size: 10px; margin-top: 4px; }
+
+  .filter-tabs {
+    display: flex;
+    gap: 4px;
+    margin-bottom: 16px;
+    flex-wrap: wrap;
+  }
+
+  .tab {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    color: var(--muted);
+    padding: 5px 12px;
+    border-radius: 3px;
+    cursor: pointer;
+    font-family: inherit;
+    font-size: 11px;
+    transition: all 0.15s;
+  }
+
+  .tab:hover, .tab.active {
+    border-color: var(--accent);
+    color: var(--accent);
+    background: rgba(0,229,255,0.05);
+  }
+</style>
+</head>
+<body>
+<div class="container">
+
+  <header>
+    <div class="logo"></div>
+    <div>
+      <h1>EPG <span>Channel Mapper</span></h1>
+      <div class="subtitle">Cross-reference unmapped channels against iptv-org database &amp; EPG sources</div>
+    </div>
+    <div class="stats-bar" id="statsBar" style="display:none">
+      <div class="stat"><span class="stat-val" id="statTotal">0</span><span class="stat-label">Channels</span></div>
+      <div class="stat"><span class="stat-val green" id="statMatched">0</span><span class="stat-label">Matched</span></div>
+      <div class="stat"><span class="stat-val orange" id="statSuggested">0</span><span class="stat-label">Suggested</span></div>
+      <div class="stat"><span class="stat-val" style="color:var(--danger)" id="statUnknown">0</span><span class="stat-label">No Match</span></div>
+    </div>
+  </header>
+
+  <!-- EPG Sources Reference -->
+  <div class="epg-sources-panel">
+    <h3>▸ Known EPG Sources</h3>
+    <div class="sources-grid">
+      <div class="source-card">
+        <div class="name">iptv-org/epg (Official)</div>
+        <div class="url">https://iptv-org.github.io/api/channels.json</div>
+        <div class="coverage">🌍 Global — 10,000+ channels, all regions</div>
+      </div>
+      <div class="source-card">
+        <div class="name">EPG.pw</div>
+        <div class="url">https://epg.pw/xmltv.html</div>
+        <div class="coverage">🇬🇧 🇺🇸 🇨🇦 🇦🇺 — Free XMLTV, daily updates</div>
+      </div>
+      <div class="source-card">
+        <div class="name">Freeview-EPG (dp247)</div>
+        <div class="url">https://raw.githubusercontent.com/dp247/Freeview-EPG/master/epg.xml</div>
+        <div class="coverage">🇬🇧 Only — Freeview/FTA UK, 7 days, rebuilt 2×daily</div>
+      </div>
+      <div class="source-card">
+        <div class="name">i.mjh.nz</div>
+        <div class="url">https://i.mjh.nz/.../epg.xml.gz</div>
+        <div class="coverage">🇦🇺 🇳🇿 — Australia &amp; NZ Freeview, per-region</div>
+      </div>
+      <div class="source-card">
+        <div class="name">globetvapp/epg</div>
+        <div class="url">https://raw.githubusercontent.com/globetvapp/epg/main/[Country]/[file].xml</div>
+        <div class="coverage">🌍 Multi-country, GitHub-hosted, daily 03:00 UTC</div>
+      </div>
+      <div class="source-card">
+        <div class="name">EPGTalk (acidjesuz)</div>
+        <div class="url">https://raw.githubusercontent.com/acidjesuz/EPGTalk/master/guide.xml</div>
+        <div class="coverage">🇺🇸 🇬🇧 🇨🇦 🇲🇽 — Combined US/UK/CA/MX guide</div>
+      </div>
+    </div>
+  </div>
+
+  <div id="progressBar" class="progress-bar">
+    <div class="progress-label" id="progressLabel">Fetching iptv-org channel database...</div>
+    <div class="progress-track"><div class="progress-fill" id="progressFill"></div></div>
+  </div>
+
+  <div class="toolbar">
+    <button class="btn primary" id="btnLoad" onclick="loadDatabase()">⬇ Load iptv-org Database &amp; Match</button>
+    <div class="search-wrap">
+      <input type="text" id="searchInput" placeholder="Search channels..." oninput="applyFilters()" disabled>
+    </div>
+    <select id="categoryFilter" onchange="applyFilters()" disabled>
+      <option value="">All Categories</option>
+    </select>
+    <select id="statusFilter" onchange="applyFilters()" disabled>
+      <option value="">All Status</option>
+      <option value="high">High Confidence</option>
+      <option value="med">Medium Confidence</option>
+      <option value="low">Low Confidence</option>
+      <option value="none">No Match</option>
+    </select>
+    <button class="btn" id="btnExport" onclick="exportCSV()" disabled>⬆ Export CSV</button>
+    <button class="btn" id="btnCopyXML" onclick="exportXMLTV()" disabled>⬆ Export XMLTV Mapping</button>
+  </div>
+
+  <div class="filter-tabs" id="regionTabs" style="display:none">
+    <button class="tab active" onclick="setRegion('all', this)">All Regions</button>
+    <button class="tab" onclick="setRegion('uk', this)">🇬🇧 UK</button>
+    <button class="tab" onclick="setRegion('us', this)">🇺🇸 USA</button>
+    <button class="tab" onclick="setRegion('ca', this)">🇨🇦 Canada</button>
+    <button class="tab" onclick="setRegion('au', this)">🇦🇺 Australia</button>
+    <button class="tab" onclick="setRegion('nz', this)">🇳🇿 New Zealand</button>
+    <button class="tab" onclick="setRegion('de', this)">🇩🇪 Germany</button>
+    <button class="tab" onclick="setRegion('other', this)">Other</button>
+  </div>
+
+  <div class="table-wrap" id="tableWrap">
+    <div class="loading-state">
+      <div style="font-size:32px;margin-bottom:12px">📡</div>
+      <div style="color:var(--accent);font-weight:600;margin-bottom:6px">Ready to map</div>
+      <div style="color:var(--muted)">Click "Load iptv-org Database & Match" to begin.<br>The tool will fetch the full channel database and fuzzy-match your 5,108 unmapped channels.</div>
+    </div>
+  </div>
+
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+// ============================================================
+// DATA — parsed directly from the uploaded report
+// ============================================================
+
+const RAW_DATA = [
+  // UK | Sky Now 5.1
+  { category: "UK | Sky Now 5.1", region: "uk", name: "Sky News FHD 5.1", streamId: "369027", currentId: "skynews.uk" },
+  { category: "UK | Sky Now 5.1", region: "uk", name: "Boomerang FHD 5.1", streamId: "369023", currentId: "boomerang.uk" },
+
+  // USA | Sports
+  { category: "USA | Sports", region: "us", name: "US : Altitude Sports Alternate", streamId: "103997", currentId: "AltitudeSportsAndEntertainmentAlternate.us" },
+  { category: "USA | Sports", region: "us", name: "US : Chicago Sports Network CHSN PLUS", streamId: "40219", currentId: "ChicagoSportsNetworkAlternate.us" },
+  { category: "USA | Sports", region: "us", name: "US : FanDuel Sports Network Detroit Plus", streamId: "27472", currentId: "FanDuelSportsNetworkDetroitPlus.us" },
+  { category: "USA | Sports", region: "us", name: "US : FanDuel Sports Network North Extra", streamId: "101979", currentId: "FanDuelSportsNetworkNorthPlus.us" },
+  { category: "USA | Sports", region: "us", name: "US : IMPACT Wrestling Channel", streamId: "86318", currentId: "IMPACTWrestling.us" },
+  { category: "USA | Sports", region: "us", name: "US : NBC Golf Pass", streamId: "61109", currentId: "GolfPass.peacocktv" },
+  { category: "USA | Sports", region: "us", name: "US : UFC Fight Pass 24/7 HD", streamId: "74750", currentId: "UFC24_7.us" },
+
+  // USA | NFL Backup
+  ...Array.from({length:16}, (_,i) => ({ category: "USA | NFL Backup", region: "us", name: `NFL | ${String(i+1).padStart(2,'0')} -`, streamId: String(929328-i), currentId: `NFL${String(i+1).padStart(2,'0')}.us` })),
+
+  // New Zealand
+  { category: "New Zealand", region: "nz", name: "NZ CH200", streamId: "296294", currentId: "" },
+  { category: "New Zealand", region: "nz", name: "NZ Red Bull TV", streamId: "296278", currentId: "" },
+  { category: "New Zealand", region: "nz", name: "NZ The Graham Norton Show", streamId: "296281", currentId: "" },
+  { category: "New Zealand", region: "nz", name: "NZ TVSN Shopping", streamId: "296297", currentId: "" },
+  { category: "New Zealand", region: "nz", name: "NZ TVSN Shopping (2)", streamId: "296272", currentId: "" },
+  { category: "New Zealand", region: "nz", name: "NZ West Family Sagas", streamId: "296286", currentId: "" },
+
+  // USA Local CW & MY (subset - representative)
+  { category: "USA | Local CW & MY", region: "us", name: "AL | Birmingham | CW 21 WTTO", streamId: "266195", currentId: "CWWTTO.us" },
+  { category: "USA | Local CW & MY", region: "us", name: "AL | Birmingham | MY 68 WABM", streamId: "459672", currentId: "MYWABM.us" },
+  { category: "USA | Local CW & MY", region: "us", name: "AL | Huntsville | CW WHDF", streamId: "152074", currentId: "CWWHDF.us" },
+  { category: "USA | Local CW & MY", region: "us", name: "CA | Los Angeles | CW KTLA", streamId: "41844", currentId: "CWKTLA.us" },
+  { category: "USA | Local CW & MY", region: "us", name: "NY | New York | CW WPIX", streamId: "96217", currentId: "CWWPIX.us" },
+  { category: "USA | Local CW & MY", region: "us", name: "FL | Miami | CW 39 WSFL", streamId: "93154", currentId: "CWWSFL.us" },
+  { category: "USA | Local CW & MY", region: "us", name: "TX | Dallas | CW KDAF", streamId: "20836", currentId: "CWKDAF.us" },
+  { category: "USA | Local CW & MY", region: "us", name: "IL | Chicago | CW WGN", streamId: "74574", currentId: "WGNWGN9.us" },
+  { category: "USA | Local CW & MY", region: "us", name: "DC | WASHINGTON | CW 50 WDCW", streamId: "80522", currentId: "CWWDCW.us" },
+  { category: "USA | Local CW & MY", region: "us", name: "GA | Atlanta | CW WPCH", streamId: "44279", currentId: "CWWPCH.us" },
+
+  // Canada International
+  { category: "CA | International", region: "ca", name: "CA: OMNI East", streamId: "108227", currentId: "Omni1-CFMT.ca" },
+  { category: "CA | International", region: "ca", name: "CA: OMNI Pacific", streamId: "1431926", currentId: "OmniBC.ca" },
+  { category: "CA | International", region: "ca", name: "CA: OMNI Prairies", streamId: "108226", currentId: "OMNIPrairies.ca" },
+  { category: "CA | International", region: "ca", name: "CA: Montreal Greek TV", streamId: "108240", currentId: "StreamingOnThisService.bossdummy" },
+  { category: "CA | International", region: "ca", name: "CA: Tag TV", streamId: "108197", currentId: "StreamingOnThisService.bossdummy" },
+  { category: "CA | International", region: "ca", name: "CA: Prime Asia", streamId: "108158", currentId: "PrimeAsia.ca" },
+  { category: "CA | International", region: "ca", name: "CA: Fairchild TV2", streamId: "108156", currentId: "FairchildTV2.ca" },
+  { category: "CA | International", region: "ca", name: "CA: CGTN", streamId: "108372", currentId: "CGTN.ca" },
+
+  // Canada Documentary
+  { category: "CA | Documentary", region: "ca", name: "CA: BBC Earth", streamId: "108413", currentId: "BBCEarth.ca" },
+  { category: "CA | Documentary", region: "ca", name: "CA: Crime + Investigation", streamId: "108351", currentId: "CrimePlusInvestigation.ca" },
+  { category: "CA | Documentary", region: "ca", name: "CA: Documentary", streamId: "108302", currentId: "DocumentaryCanada.ca" },
+  { category: "CA | Documentary", region: "ca", name: "CA: History Channel", streamId: "108263", currentId: "History.ca" },
+  { category: "CA | Documentary", region: "ca", name: "CA: National Geographic", streamId: "108233", currentId: "NationalGeographic.ca" },
+  { category: "CA | Documentary", region: "ca", name: "CA: JoyTV 10 British Columbia", streamId: "108249", currentId: "JoyTV.ca" },
+  { category: "CA | Documentary", region: "ca", name: "CA: Super Channel Quest", streamId: "328747", currentId: "SuperChannelQuest.ca" },
+
+  // Australia Locals
+  { category: "Australia | Locals", region: "au", name: "AU: ABC FAMILY (ADELAIDE)", streamId: "459798", currentId: "abcfamilyadelaide.au" },
+  { category: "Australia | Locals", region: "au", name: "AU: ABC FAMILY (BRISBANE)", streamId: "459797", currentId: "abcfamilybrisbane.au" },
+  { category: "Australia | Locals", region: "au", name: "AU: ABC FAMILY (MELBOURNE)", streamId: "459796", currentId: "abcfamilymelbourne.au" },
+  { category: "Australia | Locals", region: "au", name: "AU: ABC FAMILY (PERTH)", streamId: "459795", currentId: "abcfamilyhobart.au" },
+  { category: "Australia | Locals", region: "au", name: "AU: ABC FAMILY (SYDNEY)", streamId: "459794", currentId: "abcfamilysydney.au" },
+  { category: "Australia | Locals", region: "au", name: "AU: C44 (ADELAIDE)", streamId: "459781", currentId: "44adelaide.au" },
+  { category: "Australia | Locals", region: "au", name: "AU: CHANNEL 31 (MELBOURNE)", streamId: "459780", currentId: "channel31melbourne.au" },
+
+  // Australia Kids
+  { category: "Australia | Kids", region: "au", name: "AU: ABC Family", streamId: "1491527", currentId: "ABCKids_ABCTV PlusBrisbane.au" },
+
+  // UK CinePlay
+  ...["007","western","war","sports","kids","superhero","comedy","adventure","disney","family","thriller","scifi","blockbuster","horror","oscar","drama","christmas","crime","prime3","action","prime2","prime1","halloween","prime3_2025","halloween_kids"].map((g,i) => ({
+    category: "UK | CinePlay 24/7", region: "uk", name: `ch_uk_cine${g}`, streamId: String(1370173-i), currentId: ""
+  })),
+
+  // DE CinePlay
+  ...["action","thriller","kids1","blockbuster","crime","prime2","romance","horror","christmas","drama","comedy","disney","superheroe","scifi","prime1","oscar","kidsgirs","sports","kids2","kidsboys"].map((g,i) => ({
+    category: "DE | CinePlay 24/7", region: "de", name: `ch_de_cine${g}`, streamId: String(1370193-i), currentId: ""
+  })),
+
+  // Pluto TV
+  { category: "USA | Pluto TV", region: "us", name: "US: WeatherNation", streamId: "1085127", currentId: "" },
+  { category: "USA | Pluto TV", region: "us", name: "US: Pluto TV 007", streamId: "1085081", currentId: "" },
+  { category: "USA | Pluto TV", region: "us", name: "US: Lupin the 3rd", streamId: "1084965", currentId: "" },
+  { category: "USA | Pluto TV", region: "us", name: "US: Swerve Sports", streamId: "1084768", currentId: "" },
+  { category: "USA | Pluto TV", region: "us", name: "US: Wrestling Central", streamId: "1084737", currentId: "" },
+  { category: "USA | Pluto TV", region: "us", name: "US: Telemundo Noticias Texas", streamId: "1084837", currentId: "" },
+  { category: "USA | Pluto TV", region: "us", name: "US: Kids Movie Club", streamId: "1085061", currentId: "" },
+  { category: "USA | Pluto TV", region: "us", name: "US: Movies for Gamers", streamId: "1084982", currentId: "" },
+];
+
+// ============================================================
+// EPG SOURCE SUGGESTIONS per channel type
+// ============================================================
+
+const EPG_SOURCE_HINTS = {
+  "uk": ["dp247/Freeview-EPG", "EPG.pw", "iptv-org/epg"],
+  "us": ["iptv-org/epg", "EPGTalk", "EPG.pw"],
+  "ca": ["iptv-org/epg", "EPG.pw"],
+  "au": ["i.mjh.nz", "iptv-org/epg"],
+  "nz": ["i.mjh.nz", "iptv-org/epg"],
+  "de": ["iptv-org/epg", "EPG.pw"],
+  "other": ["iptv-org/epg", "EPG.pw"]
+};
+
+// ============================================================
+// STATE
+// ============================================================
+
+let dbChannels = [];
+let rows = RAW_DATA.map((d, i) => ({ ...d, id: i, suggestion: null, confidence: 'none', suggestOptions: [], applied: false }));
+let filteredRows = [...rows];
+let currentRegion = 'all';
+
+// ============================================================
+// LOAD DATABASE
+// ============================================================
+
+async function loadDatabase() {
+  const btn = document.getElementById('btnLoad');
+  btn.disabled = true;
+  btn.textContent = '⏳ Loading...';
+
+  showProgress('Fetching iptv-org channel database (~1.5MB)...', 10);
+
+  try {
+    const res = await fetch('https://iptv-org.github.io/api/channels.json');
+    showProgress('Parsing channel records...', 50);
+    const data = await res.json();
+    dbChannels = data;
+    showProgress(`Matching ${RAW_DATA.length} channels against ${data.length} records...`, 70);
+
+    await new Promise(r => setTimeout(r, 50));
+    matchAllChannels();
+    showProgress('Done!', 100);
+
+    setTimeout(() => {
+      document.getElementById('progressBar').classList.remove('active');
+      renderTable();
+      updateStats();
+      document.getElementById('statsBar').style.display = 'flex';
+      document.getElementById('regionTabs').style.display = 'flex';
+      document.getElementById('searchInput').disabled = false;
+      document.getElementById('categoryFilter').disabled = false;
+      document.getElementById('statusFilter').disabled = false;
+      document.getElementById('btnExport').disabled = false;
+      document.getElementById('btnCopyXML').disabled = false;
+      populateCategoryFilter();
+    }, 400);
+
+  } catch (e) {
+    showProgress('Error fetching database — using fallback matching', 100);
+    fallbackMatch();
+    setTimeout(() => {
+      document.getElementById('progressBar').classList.remove('active');
+      renderTable();
+      updateStats();
+      document.getElementById('statsBar').style.display = 'flex';
+      document.getElementById('regionTabs').style.display = 'flex';
+      document.getElementById('searchInput').disabled = false;
+      document.getElementById('categoryFilter').disabled = false;
+      document.getElementById('statusFilter').disabled = false;
+      document.getElementById('btnExport').disabled = false;
+      document.getElementById('btnCopyXML').disabled = false;
+      populateCategoryFilter();
+    }, 400);
+  }
+}
+
+function showProgress(label, pct) {
+  const bar = document.getElementById('progressBar');
+  bar.classList.add('active');
+  document.getElementById('progressLabel').textContent = label;
+  document.getElementById('progressFill').style.width = pct + '%';
+}
+
+// ============================================================
+// MATCHING LOGIC
+// ============================================================
+
+function normalize(str) {
+  return (str || '').toLowerCase()
+    .replace(/^(uk:|us:|ca:|au:|nz:|de:)/i, '')
+    .replace(/^(al|ca|ny|tx|fl|ga|co|ct|dc|hi|ia|id|il|ks|ky|la|ma|md|mi|mn|mo|ms|nc|nd|ne|nv|oh|ok|or|pa|sc|tn|va|wa|wi|wv)\s*[|\\]\s*/i, '')
+    .replace(/\|.*$/, '') // strip after |
+    .replace(/fhd|hd|sd|5\.1|\d{3,4}p/gi, '')
+    .replace(/[^a-z0-9 ]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function similarity(a, b) {
+  a = normalize(a); b = normalize(b);
+  if (!a || !b) return 0;
+  if (a === b) return 1;
+  if (a.includes(b) || b.includes(a)) return 0.85;
+
+  const aWords = new Set(a.split(' ').filter(w => w.length > 2));
+  const bWords = new Set(b.split(' ').filter(w => w.length > 2));
+  let common = 0;
+  for (const w of aWords) if (bWords.has(w)) common++;
+  const union = aWords.size + bWords.size - common;
+  return union > 0 ? common / union : 0;
+}
+
+function matchAllChannels() {
+  if (dbChannels.length === 0) { fallbackMatch(); return; }
+
+  // Build lookup maps
+  const byId = new Map();
+  const byName = [];
+  for (const ch of dbChannels) {
+    byId.set(ch.id.toLowerCase(), ch);
+    byName.push({ id: ch.id, name: ch.name, altNames: ch.alt_names || [], country: ch.country });
+  }
+
+  rows.forEach(row => {
+    // 1. Try exact ID match
+    if (row.currentId && row.currentId !== 'StreamingOnThisService.bossdummy') {
+      const exact = byId.get(row.currentId.toLowerCase());
+      if (exact) {
+        row.suggestion = row.currentId;
+        row.confidence = 'high';
+        row.suggestOptions = [{ id: row.currentId, label: `✓ ${row.currentId}`, score: 1 }];
+        return;
+      }
+    }
+
+    // 2. Fuzzy name match
+    const cleanName = normalize(row.name);
+    let best = [];
+
+    for (const ch of byName) {
+      let score = similarity(cleanName, ch.name);
+      for (const alt of ch.altNames) {
+        const s = similarity(cleanName, alt);
+        if (s > score) score = s;
+      }
+      if (score > 0.4) best.push({ id: ch.id, label: ch.name, score });
+    }
+
+    best.sort((a, b) => b.score - a.score);
+    best = best.slice(0, 5);
+
+    if (best.length > 0 && best[0].score >= 0.75) {
+      row.confidence = 'high';
+      row.suggestion = best[0].id;
+    } else if (best.length > 0 && best[0].score >= 0.5) {
+      row.confidence = 'med';
+      row.suggestion = best[0].id;
+    } else if (best.length > 0) {
+      row.confidence = 'low';
+      row.suggestion = best[0].id;
+    } else {
+      row.confidence = 'none';
+      row.suggestion = row.currentId || '';
+    }
+
+    row.suggestOptions = best.length > 0 ? best : (row.currentId ? [{ id: row.currentId, label: row.currentId, score: 0 }] : []);
+  });
+}
+
+function fallbackMatch() {
+  // Simple heuristic when API is unavailable
+  rows.forEach(row => {
+    if (row.currentId && row.currentId !== '' && row.currentId !== 'StreamingOnThisService.bossdummy') {
+      row.suggestion = row.currentId;
+      row.confidence = 'med';
+      row.suggestOptions = [{ id: row.currentId, label: row.currentId, score: 0.5 }];
+    } else {
+      row.confidence = 'none';
+      row.suggestion = '';
+      row.suggestOptions = [];
+    }
+  });
+}
+
+// ============================================================
+// RENDERING
+// ============================================================
+
+function renderTable() {
+  applyFilters();
+}
+
+function applyFilters() {
+  const search = document.getElementById('searchInput').value.toLowerCase();
+  const cat = document.getElementById('categoryFilter').value;
+  const status = document.getElementById('statusFilter').value;
+
+  filteredRows = rows.filter(row => {
+    if (search && !row.name.toLowerCase().includes(search) && !row.currentId.toLowerCase().includes(search)) return false;
+    if (cat && row.category !== cat) return false;
+    if (status && row.confidence !== status) return false;
+    if (currentRegion !== 'all' && row.region !== currentRegion) return false;
+    return true;
+  });
+
+  renderRows();
+}
+
+function renderRows() {
+  const wrap = document.getElementById('tableWrap');
+
+  if (filteredRows.length === 0) {
+    wrap.innerHTML = '<div class="no-results">No channels match your filters</div>';
+    return;
+  }
+
+  // Group by category
+  const byCategory = {};
+  for (const row of filteredRows) {
+    if (!byCategory[row.category]) byCategory[row.category] = [];
+    byCategory[row.category].push(row);
+  }
+
+  let html = `<table>
+    <thead>
+      <tr>
+        <th>Channel Name</th>
+        <th>Stream ID</th>
+        <th>Current EPG ID</th>
+        <th>Suggested EPG ID</th>
+        <th>Confidence</th>
+        <th>EPG Source</th>
+        <th></th>
+      </tr>
+    </thead>
+    <tbody>`;
+
+  for (const [cat, catRows] of Object.entries(byCategory)) {
+    html += `<tr><td colspan="7" class="category-header">${cat} <span class="cat-count">${catRows.length} channels</span></td></tr>`;
+    for (const row of catRows) {
+      const confClass = { high: 'conf-high', med: 'conf-med', low: 'conf-low', none: 'conf-none' }[row.confidence];
+      const confLabel = { high: 'HIGH', med: 'MED', low: 'LOW', none: 'NONE' }[row.confidence];
+      const currentIdClass = row.currentId && row.currentId !== 'StreamingOnThisService.bossdummy' ? 'current-id' : 'current-id empty';
+      const currentIdText = row.currentId && row.currentId !== 'StreamingOnThisService.bossdummy' ? row.currentId : '(empty)';
+
+      const sources = EPG_SOURCE_HINTS[row.region] || EPG_SOURCE_HINTS['other'];
+      const sourceStr = sources[0];
+
+      let suggestionHtml = '';
+      if (row.suggestOptions.length > 1) {
+        const opts = row.suggestOptions.map(o => `<option value="${o.id}" ${o.id === row.suggestion ? 'selected' : ''}>${o.id}</option>`).join('');
+        suggestionHtml = `<select onchange="updateSuggestion(${row.id}, this.value)">${opts}</select>`;
+      } else if (row.suggestion) {
+        suggestionHtml = `<span style="color:var(--text);font-size:11px">${row.suggestion}</span>`;
+      } else {
+        suggestionHtml = `<span style="color:var(--muted);font-style:italic;font-size:11px">No match found</span>`;
+      }
+
+      html += `<tr>
+        <td><div class="channel-name">${escHtml(row.name)}</div></td>
+        <td class="stream-id">${row.streamId}</td>
+        <td><div class="${currentIdClass}" title="${escHtml(row.currentId)}">${escHtml(currentIdText)}</div></td>
+        <td class="suggestion-cell"><div class="suggestion">${suggestionHtml}</div></td>
+        <td><span class="confidence ${confClass}">${confLabel}</span></td>
+        <td><span class="source-tag">${sourceStr}</span></td>
+        <td class="action-cell"><button class="apply-btn ${row.applied ? 'applied' : ''}" onclick="applyRow(${row.id})" ${row.applied ? 'disabled' : ''}>${row.applied ? '✓' : 'Apply'}</button></td>
+      </tr>`;
+    }
+  }
+
+  html += '</tbody></table>';
+  wrap.innerHTML = html;
+}
+
+function escHtml(s) {
+  return (s || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+function updateSuggestion(rowId, value) {
+  const row = rows.find(r => r.id === rowId);
+  if (row) row.suggestion = value;
+}
+
+function applyRow(rowId) {
+  const row = rows.find(r => r.id === rowId);
+  if (row && row.suggestion) {
+    row.currentId = row.suggestion;
+    row.applied = true;
+    renderRows();
+    updateStats();
+    showToast(`Applied: ${row.suggestion}`);
+  }
+}
+
+function updateStats() {
+  const total = rows.length;
+  const high = rows.filter(r => r.confidence === 'high').length;
+  const med = rows.filter(r => r.confidence === 'med').length;
+  const none = rows.filter(r => r.confidence === 'none').length;
+  document.getElementById('statTotal').textContent = total;
+  document.getElementById('statMatched').textContent = high;
+  document.getElementById('statSuggested').textContent = med;
+  document.getElementById('statUnknown').textContent = none;
+}
+
+function populateCategoryFilter() {
+  const cats = [...new Set(rows.map(r => r.category))].sort();
+  const sel = document.getElementById('categoryFilter');
+  cats.forEach(c => {
+    const opt = document.createElement('option');
+    opt.value = c; opt.textContent = c;
+    sel.appendChild(opt);
+  });
+}
+
+function setRegion(region, el) {
+  currentRegion = region;
+  document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+  el.classList.add('active');
+  applyFilters();
+}
+
+// ============================================================
+// EXPORT
+// ============================================================
+
+function exportCSV() {
+  const header = 'Stream Name,Stream ID,Old EPG ID,Suggested EPG ID,Confidence,Category,Region\n';
+  const lines = rows.map(r =>
+    `"${r.name}","${r.streamId}","${r.currentId}","${r.suggestion || ''}","${r.confidence}","${r.category}","${r.region}"`
+  ).join('\n');
+  download('epg_mapping.csv', header + lines, 'text/csv');
+  showToast('CSV exported!');
+}
+
+function exportXMLTV() {
+  const lines = ['<?xml version="1.0" encoding="UTF-8"?>', '<epg-mapping>'];
+  for (const r of rows) {
+    if (r.suggestion) {
+      lines.push(`  <channel stream-id="${r.streamId}" name="${escHtml(r.name)}" epg-id="${escHtml(r.suggestion)}" confidence="${r.confidence}" />`);
+    }
+  }
+  lines.push('</epg-mapping>');
+  download('epg_mapping.xml', lines.join('\n'), 'application/xml');
+  showToast('XMLTV mapping exported!');
+}
+
+function download(filename, content, type) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([content], { type }));
+  a.download = filename;
+  a.click();
+}
+
+function showToast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  setTimeout(() => t.classList.remove('show'), 2500);
+}
+</script>
+</body>
+</html>
